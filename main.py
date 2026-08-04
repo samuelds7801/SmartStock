@@ -1,13 +1,22 @@
 import tkinter as tk
-from database import Database
-from views.inventory import InventoryView
 
-db = Database()
+#from database import Database
+from views.dashboard_window import DashboardWindow
 
-root = tk.Tk()
-root.title("SmartStock Inventory System")
-root.geometry("1000x600")
 
-InventoryView(root)
+def main():
+    # Prepare the database.
+    #db = Database()
 
-root.mainloop()
+    # Create the main Tkinter window.
+    root = tk.Tk()
+
+    # Open the dashboard.
+    DashboardWindow(root)
+
+    # Keep the application running.
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
