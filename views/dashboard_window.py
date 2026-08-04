@@ -5,23 +5,27 @@ from tkinter import messagebox, ttk
 
 
 class DashboardWindow:
-    def __init__(self, root):
+    def __init__(self, root, database):
         self.root = root
+        self.database = database
+        self.selected_product_id = None
 
         self.root.title("SmartStock Inventory System")
         self.root.geometry("1350x700+0+0")
         self.root.configure(bg="#17232C")
         self.root.minsize(1100, 650)
 
-        # Locate the assets folder safely.
-        self.assets_folder = Path(__file__).resolve().parent.parent / "assets"
+        self.assets_folder = (
+            Path(__file__).resolve().parent.parent / "assets"
+        )
 
         self.create_widgets()
         self.update_date_time()
+        self.load_products()
 
     def create_widgets(self):
         # ==================================================
-        # TITLE HEADER
+        # HEADER
         # ==================================================
         inventory_image_path = self.assets_folder / "inventory.png"
 
@@ -43,11 +47,13 @@ class DashboardWindow:
             anchor="center",
             padx=20
         )
-        self.title_label.place(x=0, y=0, relwidth=1, height=70)
+        self.title_label.place(
+            x=0,
+            y=0,
+            relwidth=1,
+            height=70
+        )
 
-        # ==================================================
-        # DATE AND TIME
-        # ==================================================
         self.subtitle_label = tk.Label(
             self.root,
             text="",
@@ -55,7 +61,12 @@ class DashboardWindow:
             bg="#4D636D",
             fg="white"
         )
-        self.subtitle_label.place(x=0, y=70, relwidth=1, height=35)
+        self.subtitle_label.place(
+            x=0,
+            y=70,
+            relwidth=1,
+            height=35
+        )
 
         # ==================================================
         # SEARCH BAR
@@ -316,7 +327,7 @@ class DashboardWindow:
             command=self.product_table.yview
         )
 
-        columns = {
+        column_widths = {
             "ID": 60,
             "Product": 180,
             "Category": 150,
@@ -324,7 +335,7 @@ class DashboardWindow:
             "Price": 120
         }
 
-        for column_name, column_width in columns.items():
+        for column_name, width in column_widths.items():
             self.product_table.heading(
                 column_name,
                 text=column_name
@@ -332,11 +343,12 @@ class DashboardWindow:
 
             self.product_table.column(
                 column_name,
-                width=column_width,
+                width=width,
                 anchor=tk.CENTER
             )
 
         self.product_table["show"] = "headings"
+
         self.product_table.pack(
             fill=tk.BOTH,
             expand=True
@@ -347,22 +359,8 @@ class DashboardWindow:
             self.select_product
         )
 
-        # Temporary sample products.
-        # We will replace these with SQLite data next.
-        self.product_table.insert(
-            "",
-            tk.END,
-            values=(1, "Mouse", "Computer", 20, "500.00")
-        )
-
-        self.product_table.insert(
-            "",
-            tk.END,
-            values=(2, "Keyboard", "Computer", 15, "700.00")
-        )
-
         # ==================================================
-        # BOTTOM NAVIGATION
+        # BOTTOM BUTTONS
         # ==================================================
         bottom_frame = tk.Frame(
             self.root,
@@ -453,52 +451,189 @@ class DashboardWindow:
             self.update_date_time
         )
 
-    def search_item(self):
-        query = self.search_entry.get().strip()
+    def load_products(self, products=None):
+        for item in self.product_table.get_children():
+            self.product_table.delete(item)
 
-        if not query:
+        if products is None:
+            products = self.database.get_all_products()
+
+        for product in products:
+            product_id, name, category, quantity, price = product
+
+            self.product_table.insert(
+                "",
+                tk.END,
+                values=(
+                    product_id,
+                    name,
+                    category,
+                    quantity,
+                    f"{price:.2f}"
+                )
+            )
+
+    def get_form_data(self):
+        name = self.product_entry.get().strip()
+        category = self.category_entry.get().strip()
+        quantity_text = self.quantity_entry.get().strip()
+        price_text = self.price_entry.get().strip()
+
+        if not name or not category or not quantity_text or not price_text:
             messagebox.showwarning(
-                "Search",
-                "Please enter a product name."
+                "Incomplete Information",
+                "Please complete all product fields."
+            )
+            return None
+
+        try:
+            quantity = int(quantity_text)
+        except ValueError:
+            messagebox.showwarning(
+                "Invalid Quantity",
+                "Quantity must be a whole number."
+            )
+            return None
+
+        try:
+            price = float(price_text)
+        except ValueError:
+            messagebox.showwarning(
+                "Invalid Price",
+                "Price must be a valid number."
+            )
+            return None
+
+        if quantity < 0:
+            messagebox.showwarning(
+                "Invalid Quantity",
+                "Quantity cannot be negative."
+            )
+            return None
+
+        if price < 0:
+            messagebox.showwarning(
+                "Invalid Price",
+                "Price cannot be negative."
+            )
+            return None
+
+        return name, category, quantity, price
+
+    def add_item(self):
+        product_data = self.get_form_data()
+
+        if product_data is None:
+            return
+
+        name, category, quantity, price = product_data
+
+        self.database.add_product(
+            name,
+            category,
+            quantity,
+            price
+        )
+
+        messagebox.showinfo(
+            "Add Product",
+            "Product added successfully."
+        )
+
+        self.clear_fields()
+        self.load_products()
+
+    def update_item(self):
+        if self.selected_product_id is None:
+            messagebox.showwarning(
+                "Update Product",
+                "Please select a product from the table first."
             )
             return
 
-        messagebox.showinfo(
-            "Search",
-            f"Searching for '{query}'"
+        product_data = self.get_form_data()
+
+        if product_data is None:
+            return
+
+        name, category, quantity, price = product_data
+
+        self.database.update_product(
+            self.selected_product_id,
+            name,
+            category,
+            quantity,
+            price
         )
+
+        messagebox.showinfo(
+            "Update Product",
+            "Product updated successfully."
+        )
+
+        self.clear_fields()
+        self.load_products()
+
+    def delete_item(self):
+        if self.selected_product_id is None:
+            messagebox.showwarning(
+                "Delete Product",
+                "Please select a product from the table first."
+            )
+            return
+
+        confirmed = messagebox.askyesno(
+            "Delete Product",
+            "Are you sure you want to delete this product?"
+        )
+
+        if not confirmed:
+            return
+
+        self.database.delete_product(
+            self.selected_product_id
+        )
+
+        messagebox.showinfo(
+            "Delete Product",
+            "Product deleted successfully."
+        )
+
+        self.clear_fields()
+        self.load_products()
+
+    def search_item(self):
+        keyword = self.search_entry.get().strip()
+
+        if not keyword:
+            messagebox.showwarning(
+                "Search",
+                "Please enter a product name or category."
+            )
+            return
+
+        products = self.database.search_products(keyword)
+
+        self.load_products(products)
+
+        if not products:
+            messagebox.showinfo(
+                "Search",
+                "No matching products were found."
+            )
 
     def refresh_table(self):
         self.search_entry.delete(0, tk.END)
-
-        messagebox.showinfo(
-            "Refresh",
-            "The product table has been refreshed."
-        )
-
-    def add_item(self):
-        messagebox.showinfo(
-            "Add Product",
-            "The database function will be connected next."
-        )
-
-    def update_item(self):
-        messagebox.showinfo(
-            "Update Product",
-            "The database function will be connected next."
-        )
-
-    def delete_item(self):
-        messagebox.showinfo(
-            "Delete Product",
-            "The database function will be connected next."
-        )
+        self.clear_fields()
+        self.load_products()
 
     def clear_fields(self):
         self.product_entry.delete(0, tk.END)
         self.category_entry.delete(0, tk.END)
         self.quantity_entry.delete(0, tk.END)
         self.price_entry.delete(0, tk.END)
+
+        self.selected_product_id = None
 
         for selected_item in self.product_table.selection():
             self.product_table.selection_remove(selected_item)
@@ -512,6 +647,7 @@ class DashboardWindow:
             return
 
         selected_item = selected_items[0]
+
         values = self.product_table.item(
             selected_item,
             "values"
@@ -520,7 +656,12 @@ class DashboardWindow:
         if not values:
             return
 
-        self.clear_fields()
+        self.selected_product_id = int(values[0])
+
+        self.product_entry.delete(0, tk.END)
+        self.category_entry.delete(0, tk.END)
+        self.quantity_entry.delete(0, tk.END)
+        self.price_entry.delete(0, tk.END)
 
         self.product_entry.insert(0, values[1])
         self.category_entry.insert(0, values[2])
@@ -530,14 +671,14 @@ class DashboardWindow:
     def open_reports(self):
         messagebox.showinfo(
             "Reports",
-            "The Report Window will be connected here."
+            "The Report Window will be connected next."
         )
 
     def logout(self):
-        confirm_logout = messagebox.askyesno(
+        confirmed = messagebox.askyesno(
             "Logout",
             "Are you sure you want to log out?"
         )
 
-        if confirm_logout:
+        if confirmed:
             self.root.destroy()
